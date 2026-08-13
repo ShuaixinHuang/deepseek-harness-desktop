@@ -1,0 +1,40 @@
+# dependencies
+node_modules/
+
+# build output
+dist/
+
+# environment — never commit real keys
+.env
+.env.*
+!.env.example
+
+# runtime / session state
+.deepseek-harness-desktop/
+
+# test & coverage
+coverage/
+
+# logs
+*.log
+logs/
+*.log.*
+
+# local config & secrets
+.local/
+
+# packaging artifacts
+*.tgz
+
+# typeScript build info
+*.tsbuildinfo
+
+# macOS
+.DS_Store
+
+# editor / IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+todo.md

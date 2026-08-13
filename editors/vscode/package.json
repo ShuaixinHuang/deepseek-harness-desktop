@@ -1,0 +1,72 @@
+{
+  "name": "deepseek-harness-desktop-vscode",
+  "displayName": "DeepSeek-Harness-Desktop",
+  "description": "DeepSeek V4 Flash coding agent for local VS Code workspaces.",
+  "version": "0.3.0",
+  "publisher": "AI指挥官Felix",
+  "author": "AI指挥官Felix",
+  "license": "MIT",
+  "files": [
+    "extension.cjs",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "vscode": "^1.96.0"
+  },
+  "categories": [
+    "Machine Learning",
+    "Other"
+  ],
+  "activationEvents": [
+    "onCommand:deepseek-harness-desktop.open",
+    "onCommand:deepseek-harness-desktop.askSelection",
+    "onCommand:deepseek-harness-desktop.fixDiagnostics"
+  ],
+  "main": "./extension.cjs",
+  "contributes": {
+    "commands": [
+      {
+        "command": "deepseek-harness-desktop.open",
+        "title": "DeepSeek-Harness-Desktop: Open Coding Agent"
+      },
+      {
+        "command": "deepseek-harness-desktop.askSelection",
+        "title": "DeepSeek-Harness-Desktop: Ask About Selection"
+      },
+      {
+        "command": "deepseek-harness-desktop.fixDiagnostics",
+        "title": "DeepSeek-Harness-Desktop: Fix File Diagnostics"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "deepseek-harness-desktop.askSelection",
+        "key": "ctrl+shift+d",
+        "mac": "cmd+shift+d",
+        "when": "editorTextFocus"
+      }
+    ],
+    "configuration": {
+      "title": "DeepSeek-Harness-Desktop",
+      "properties": {
+        "deepseek-harness-desktop.executable": {
+          "type": "string",
+          "default": "deepseek-harness-desktop",
+          "description": "Path to the deepseek-harness-desktop executable."
+        },
+        "deepseek-harness-desktop.extraArgs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Additional arguments passed when starting DeepSeek-Harness-Desktop."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "package": "npx @vscode/vsce package --no-dependencies"
+  }
+}

@@ -1,0 +1,167 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { parseRuntimeArgs } from "../packages/core/src/runtime-options.js";
+
+describe("parseRuntimeArgs", () => {
+  const original = {
+    provider: process.env.DEEPSEEK_HARNESS_DESKTOP_PROVIDER,
+    model: process.env.DEEPSEEK_HARNESS_DESKTOP_MODEL,
+    effort: process.env.DEEPSEEK_HARNESS_DESKTOP_EFFORT,
+    transport: process.env.DEEPSEEK_HARNESS_DESKTOP_TRANSPORT,
+    harness: process.env.DEEPSEEK_HARNESS_DESKTOP_HARNESS,
+    permission: process.env.DEEPSEEK_HARNESS_DESKTOP_PERMISSION,
+    sandbox: process.env.DEEPSEEK_HARNESS_DESKTOP_SANDBOX,
+  };
+
+  beforeEach(() => {
+    process.env.DEEPSEEK_HARNESS_DESKTOP_PROVIDER = "deepseek";
+  });
+
+  afterEach(() => {
+    restore("DEEPSEEK_HARNESS_DESKTOP_PROVIDER", original.provider);
+    restore("DEEPSEEK_HARNESS_DESKTOP_MODEL", original.model);
+    restore("DEEPSEEK_HARNESS_DESKTOP_EFFORT", original.effort);
+    restore("DEEPSEEK_HARNESS_DESKTOP_TRANSPORT", original.transport);
+    restore("DEEPSEEK_HARNESS_DESKTOP_HARNESS", original.harness);
+    restore("DEEPSEEK_HARNESS_DESKTOP_PERMISSION", original.permission);
+    restore("DEEPSEEK_HARNESS_DESKTOP_SANDBOX", original.sandbox);
+  });
+
+  it("injects the DeepSeek provider, max thinking, and selects minimal agent tools", () => {
+    delete process.env.DEEPSEEK_HARNESS_DESKTOP_MODEL;
+    delete process.env.DEEPSEEK_HARNESS_DESKTOP_EFFORT;
+    delete process.env.DEEPSEEK_HARNESS_DESKTOP_TRANSPORT;
+    delete process.env.DEEPSEEK_HARNESS_DESKTOP_HARNESS;
+    delete process.env.DEEPSEEK_HARNESS_DESKTOP_PERMISSION;
+    delete process.env.DEEPSEEK_HARNESS_DESKTOP_SANDBOX;
+    const parsed = parseRuntimeArgs(["--print", "inspect this repo"]);
+
+    expect(parsed.options).toMatchObject({
+      providerId: "deepseek",
+      modelId: "deepseek-v4-flash",
+      transport: "responses",
+      harness: "minimal",
+      permission: "auto",
+      sandbox: "workspace-write",
+      activeTools: ["update_plan", "exec_command", "write_stdin", "apply_patch", "delegate"],
+      toolsExplicit: false,
+    });
+    expect(parsed.piArgs).toContain("deepseek");
+    expect(parsed.piArgs).toContain("max");
+    expect(parsed.piArgs).not.toContain("--tools");
+    expect(parsed.piArgs).toContain("inspect this repo");
+  });
+
+  it("selects the current Codex subscription model and a balanced default effort", () => {
+    delete process.env.DEEPSEEK_HARNESS_DESKTOP_MODEL;
+    delete process.env.DEEPSEEK_HARNESS_DESKTOP_EFFORT;
+    const parsed = parseRuntimeArgs(["--provider", "openai-codex", "inspect this image"]);
+
+    expect(parsed.options).toMatchObject({
+      providerId: "openai-codex",
+      modelId: "gpt-5.6-sol",
+    });
+    expect(parsed.piArgs).toEqual(
+      expect.arrayContaining([
+        "--provider",
+        "openai-codex",
+        "--model",
+        "gpt-5.6-sol",
+        "--thinking",
+        "medium",
+      ]),
+    );
+  });
+
+  it("selects OpenCode Zen Go with the default kimi-k2.6 model", () => {
+    delete process.env.DEEPSEEK_HARNESS_DESKTOP_MODEL;
+    delete process.env.DEEPSEEK_HARNESS_DESKTOP_EFFORT;
+    const parsed = parseRuntimeArgs(["--provider", "opencode-go"]);
+    expect(parsed.options).toMatchObject({
+      providerId: "opencode-go",
+      modelId: "kimi-k2.6",
+    });
+    expect(parsed.piArgs).toEqual(
+      expect.arrayContaining([
+        "--provider",
+        "opencode-go",
+        "--model",
+        "kimi-k2.6",
+        "--thinking",
+        "medium",
+      ]),
+    );
+  });
+
+  it("accepts friendly Kimi and Grok provider aliases", () => {
+    const kimi = parseRuntimeArgs(["--provider", "kimi"]);
+    expect(kimi.options).toMatchObject({
+      providerId: "kimi-coding",
+      modelId: "kimi-for-coding",
+    });
+    const grok = parseRuntimeArgs(["--provider", "grok"]);
+    expect(grok.options).toMatchObject({ providerId: "xai", modelId: "grok-4.5" });
+  });
+
+  it("maps DeepSeek-Harness-Desktop flags while preserving Pi session and JSON flags", () => {
+    const parsed = parseRuntimeArgs([
+      "--harness",
+      "safe",
+      "--permission=ask",
+      "--sandbox",
+      "read-only",
+      "--effort",
+      "high",
+      "--mode",
+      "json",
+      "--continue",
+    ]);
+    expect(parsed.options).toMatchObject({
+      harness: "safe",
+      permission: "ask",
+      sandbox: "read-only",
+      activeTools: [
+        "update_plan",
+        "read_file",
+        "list_files",
+        "search_files",
+        "language_diagnostics",
+        "exec_command",
+        "write_stdin",
+        "apply_patch",
+        "delegate",
+      ],
+    });
+    expect(parsed.piArgs).toEqual(
+      expect.arrayContaining(["--thinking", "high", "--mode", "json", "--continue"]),
+    );
+    expect(parsed.piArgs).not.toContain("--tools");
+  });
+
+  it("keeps an explicit tool selection in DeepSeek-Harness-Desktop so late MCP tools can be registered", () => {
+    const parsed = parseRuntimeArgs(["--tools", "read_file,mcp__fixture__echo", "inspect"]);
+    expect(parsed.options.activeTools).toEqual(["read_file", "mcp__fixture__echo"]);
+    expect(parsed.options.toolsExplicit).toBe(true);
+    expect(parsed.piArgs).not.toContain("--tools");
+  });
+
+  it("maps YOLO mode to full access and one-run project trust", () => {
+    const parsed = parseRuntimeArgs(["-y"]);
+    expect(parsed.options.permission).toBe("full");
+    expect(parsed.piArgs).toContain("--approve");
+
+    const explicitlyUntrusted = parseRuntimeArgs(["-y", "--no-approve"]);
+    expect(explicitlyUntrusted.options.permission).toBe("full");
+    expect(explicitlyUntrusted.piArgs).toContain("--no-approve");
+    expect(explicitlyUntrusted.piArgs).not.toContain("--approve");
+  });
+
+  it("accepts version as a command without starting authentication", () => {
+    expect(parseRuntimeArgs(["version"]).version).toBe(true);
+    expect(parseRuntimeArgs(["--version"]).version).toBe(true);
+  });
+});
+
+function restore(name: string, value: string | undefined): void {
+  if (value === undefined) delete process.env[name];
+  else process.env[name] = value;
+}
