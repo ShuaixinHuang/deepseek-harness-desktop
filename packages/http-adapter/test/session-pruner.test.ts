@@ -1,4 +1,12 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+} from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { AssistantMessage, UserMessage } from "@earendil-works/pi-ai";
@@ -66,10 +74,12 @@ describe("pruneSessionFile", () => {
     const contextBefore = manager.buildSessionContext().messages;
     const sessionFile = manager.getSessionFile();
     expect(sessionFile).toBeDefined();
+    if (process.platform !== "win32") chmodSync(sessionFile!, 0o600);
     const linesBefore = readFileSync(sessionFile!, "utf8").trim().split("\n").length;
 
     expect(pruneSessionFile(manager)).toBe(true);
 
+    if (process.platform !== "win32") expect(statSync(sessionFile!).mode & 0o777).toBe(0o600);
     const linesAfter = readFileSync(sessionFile!, "utf8").trim().split("\n").length;
     expect(linesAfter).toBeLessThan(linesBefore);
 
@@ -105,6 +115,21 @@ describe("pruneSessionFile", () => {
     }
     expect(texts).toContain("after prune");
     expect(texts).not.toContain("old");
+  });
+
+  it("cleans up temporary history if replacement fails", () => {
+    const dir = tempDir();
+    const manager = SessionManager.create(tempDir(), dir);
+    manager.appendMessage(userMessage("old", 1));
+    manager.appendMessage(assistantMessage("answer", 2));
+    const kept = manager.appendMessage(userMessage("new", 3));
+    manager.appendCompaction("summary", kept, 1000);
+    const file = manager.getSessionFile()!;
+    rmSync(file);
+    mkdirSync(file);
+    const before = readdirSync(dir);
+    expect(() => pruneSessionFile(manager)).toThrow();
+    expect(readdirSync(dir)).toEqual(before);
   });
 
   it("is a no-op for in-memory sessions and sessions with nothing to prune", () => {
