@@ -1,6 +1,6 @@
 {
   "name": "deepseek-harness-desktop-core",
-  "version": "0.3.6",
+  "version": "0.3.7",
   "description": "Reusable multi-provider DeepSeek-Harness-Desktop agent runtime with local sessions, tools, and RPC.",
   "author": "AI指挥官Felix",
   "type": "module",

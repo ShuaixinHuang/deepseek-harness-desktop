@@ -1,6 +1,6 @@
 {
   "name": "deepseek-harness-desktop",
-  "version": "0.3.6",
+  "version": "0.3.7",
   "description": "A local-first, multi-provider coding agent with DeepSeek defaults.",
   "author": "AI指挥官Felix",
   "type": "module",
