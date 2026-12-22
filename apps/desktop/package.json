@@ -6,6 +6,7 @@
   "description": "Native-feeling desktop client for DeepSeek-Harness-Desktop",
   "author": "AI指挥官Felix",
   "license": "MIT",
+  "homepage": "https://github.com/ShuaixinHuang/deepseek-harness-desktop",
   "type": "module",
   "main": "dist-electron/main/index.mjs",
   "scripts": {
