@@ -17,11 +17,14 @@ DeepSeek-Harness-Desktop uses two long-lived branches:
    pnpm check
    ```
 
-3. Open a pull request from `dev` to `main`. CI rejects the release if its version was not changed or
-   if that package version already exists on npm.
-4. Merge after CI passes. The successful `main` CI run triggers `.github/workflows/release.yml`, which
-   creates the matching `vX.Y.Z` tag and GitHub Release automatically. CI rejects mismatched CLI/Core
-   versions.
+3. Open a pull request to `main`. CI requires matching CLI and Core versions and checks new
+   versions against npm. Public runtime changes require a version bump. Changes confined to
+   the private HTTP adapter, Desktop, documentation or workflows can keep the existing versions.
+4. On a push to `main`, `release.yml` calls the same `ci.yml` checks. It compares both
+   manifests with the commit before the entire push. Only a version change that passes CI can
+   create a `vX.Y.Z` tag and GitHub Release. Unchanged versions also skip npm retries.
+   Re-run the original release on the same commit to recover a partial publish while it
+   is still the head of `main`. A tag belonging to any other commit blocks publication.
 
 After creating the GitHub Release, `.github/workflows/release.yml` directly calls
 `.github/workflows/publish.yml`. The publishing workflow verifies that the tagged commit belongs to
@@ -37,7 +40,7 @@ Both npm packages use Trusted Publishing; no `NPM_TOKEN` repository secret is re
 publisher configuration for each package is:
 
 1. In both package settings pages on npmjs.com, add a GitHub Actions trusted publisher:
-   - Organization: `<your GitHub organization>`
+   - GitHub owner: `ShuaixinHuang`
    - Repository: `deepseek-harness-desktop`
    - Workflow filename: `release.yml`
    - Allowed action: `npm publish`
@@ -70,6 +73,12 @@ builds require the same six Apple repository secrets: `APPLE_CERTIFICATE`,
 `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_PASSWORD`, and
 `APPLE_TEAM_ID`. The workflow signs the application, notarizes it, then notarizes and staples both
 architecture-specific DMGs before uploading them. Windows and Linux packages are currently unsigned.
+
+The default macOS host is `macos-15-intel`. Both DMG and ZIP files must be present for
+ARM64 and x64. The smoke test runs the native app for the selected host. If the job ends
+before a runner is assigned, run Desktop manually on the same branch with `platform=macos`,
+`release=false` and an ARM64 host (`macos-15` or `macos-26`). This checks the build
+without using signing credentials or creating a release.
 
 The Desktop workflow also runs compatibility builds when either `apps/desktop` or `packages/core`
 changes. Keep `apps/desktop/package.json` on `workspace:*` for Core so a single pull request validates

@@ -1,10 +1,15 @@
 {
   "name": "deepseek-harness-desktop-core",
-  "version": "0.3.7",
+  "version": "0.3.6",
   "description": "Reusable multi-provider DeepSeek-Harness-Desktop agent runtime with local sessions, tools, and RPC.",
   "author": "AI指挥官Felix",
   "type": "module",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ShuaixinHuang/deepseek-harness-desktop.git",
+    "directory": "packages/core"
+  },
   "publishConfig": {
     "access": "public"
   },

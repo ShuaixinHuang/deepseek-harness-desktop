@@ -1,26 +1,25 @@
 name: Create GitHub release
 
 on:
-  workflow_run:
-    workflows:
-      - CI
-    types:
-      - completed
+  push:
+    branches: [main]
 
 permissions:
-  contents: write
-  id-token: write
+  contents: read
 
 concurrency:
   group: release-main
   cancel-in-progress: false
 
 jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
   release:
-    if: >-
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_branch == 'main'
+    needs: ci
+    if: needs.ci.outputs.release == 'true'
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     outputs:
       ready: ${{ steps.result.outputs.ready }}
@@ -30,14 +29,14 @@ jobs:
       - name: Check out the validated main commit
         uses: actions/checkout@v6
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
 
       - name: Confirm this is still the latest main commit
         id: source
         shell: bash
         env:
-          RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+          RELEASE_SHA: ${{ github.sha }}
         run: |
           git fetch origin main
           main_sha="$(git rev-parse origin/main)"
@@ -62,14 +61,17 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+          RELEASE_SHA: ${{ github.sha }}
           RELEASE_TAG: ${{ steps.metadata.outputs.tag }}
         run: |
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             git fetch origin "refs/tags/$RELEASE_TAG:refs/tags/$RELEASE_TAG"
             tag_sha="$(git rev-list -n 1 "$RELEASE_TAG")"
-            git merge-base --is-ancestor "$tag_sha" origin/main
-            echo "mode=skip" >> "$GITHUB_OUTPUT"
+            if [ "$tag_sha" != "$RELEASE_SHA" ]; then
+              echo "::error::$RELEASE_TAG belongs to another commit. Refusing to republish it."
+              exit 1
+            fi
+            echo "mode=retry" >> "$GITHUB_OUTPUT"
             echo "release_sha=$tag_sha" >> "$GITHUB_OUTPUT"
             echo "$RELEASE_TAG already has a GitHub Release; retrying npm from $tag_sha."
             exit 0
@@ -99,7 +101,7 @@ jobs:
         if: steps.state.outputs.mode == 'create_tag'
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+          RELEASE_SHA: ${{ github.sha }}
           RELEASE_TAG: ${{ steps.metadata.outputs.tag }}
         run: gh release create "$RELEASE_TAG" --target "$RELEASE_SHA" --title "$RELEASE_TAG" --generate-notes
 
@@ -111,6 +113,9 @@ jobs:
   publish:
     needs: release
     if: needs.release.outputs.ready == 'true'
+    permissions:
+      contents: read
+      id-token: write
     uses: ./.github/workflows/publish.yml
     with:
       tag: ${{ needs.release.outputs.tag }}
