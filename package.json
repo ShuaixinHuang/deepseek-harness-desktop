@@ -5,6 +5,10 @@
   "author": "AI指挥官Felix",
   "type": "module",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ShuaixinHuang/deepseek-harness-desktop.git"
+  },
   "publishConfig": {
     "access": "public"
   },

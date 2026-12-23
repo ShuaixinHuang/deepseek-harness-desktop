@@ -1,26 +1,34 @@
 name: Create GitHub release
 
 on:
-  workflow_run:
-    workflows:
-      - CI
-    types:
-      - completed
+  push:
+    branches: [main]
 
 permissions:
-  contents: write
-  id-token: write
+  contents: read
 
 concurrency:
   group: release-main
   cancel-in-progress: false
 
 jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  desktop:
+    needs: ci
+    if: needs.ci.outputs.desktop == 'true'
+    # desktop.yml declares a write-capable draft job for tags and manual releases.
+    # A main push only runs the read-only builds. No signing secrets are passed.
+    permissions:
+      contents: write
+    uses: ./.github/workflows/desktop.yml
+
   release:
-    if: >-
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_branch == 'main'
+    needs: [ci, desktop]
+    if: needs.ci.outputs.release == 'true' && needs.desktop.result == 'success'
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     outputs:
       ready: ${{ steps.result.outputs.ready }}
@@ -30,21 +38,31 @@ jobs:
       - name: Check out the validated main commit
         uses: actions/checkout@v6
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
 
-      - name: Confirm this is still the latest main commit
+      - name: Check main and allow safe retries of the original release
         id: source
         shell: bash
         env:
-          RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+          RELEASE_SHA: ${{ github.sha }}
         run: |
           git fetch origin main
           main_sha="$(git rev-parse origin/main)"
           if [ "$main_sha" != "$RELEASE_SHA" ]; then
-            echo "stale=true" >> "$GITHUB_OUTPUT"
-            echo "Skipping stale main commit $RELEASE_SHA; current main is $main_sha."
-            exit 0
+            # A later docs or private-only push cannot itself start a release.
+            # Only a re-run of the original version bump may recover it.
+            if [[ "$GITHUB_RUN_ATTEMPT" -gt 1 ]] &&
+               git merge-base --is-ancestor "$RELEASE_SHA" "$main_sha" &&
+               git diff --quiet "$RELEASE_SHA" "$main_sha" -- . \
+                 ':(exclude)docs/**' ':(exclude)README.md' ':(exclude)README.zh-CN.md' \
+                 ':(exclude)apps/desktop/**' ':(exclude)packages/http-adapter/**'; then
+              echo "Retrying $RELEASE_SHA with unchanged runtime and workflow files."
+            else
+              echo "stale=true" >> "$GITHUB_OUTPUT"
+              echo "Skipping stale main commit $RELEASE_SHA; current main is $main_sha."
+              exit 0
+            fi
           fi
           echo "stale=false" >> "$GITHUB_OUTPUT"
 
@@ -62,14 +80,17 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+          RELEASE_SHA: ${{ github.sha }}
           RELEASE_TAG: ${{ steps.metadata.outputs.tag }}
         run: |
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             git fetch origin "refs/tags/$RELEASE_TAG:refs/tags/$RELEASE_TAG"
             tag_sha="$(git rev-list -n 1 "$RELEASE_TAG")"
-            git merge-base --is-ancestor "$tag_sha" origin/main
-            echo "mode=skip" >> "$GITHUB_OUTPUT"
+            if [ "$tag_sha" != "$RELEASE_SHA" ]; then
+              echo "::error::$RELEASE_TAG belongs to another commit. Refusing to republish it."
+              exit 1
+            fi
+            echo "mode=retry" >> "$GITHUB_OUTPUT"
             echo "release_sha=$tag_sha" >> "$GITHUB_OUTPUT"
             echo "$RELEASE_TAG already has a GitHub Release; retrying npm from $tag_sha."
             exit 0
@@ -99,7 +120,7 @@ jobs:
         if: steps.state.outputs.mode == 'create_tag'
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+          RELEASE_SHA: ${{ github.sha }}
           RELEASE_TAG: ${{ steps.metadata.outputs.tag }}
         run: gh release create "$RELEASE_TAG" --target "$RELEASE_SHA" --title "$RELEASE_TAG" --generate-notes
 
@@ -111,6 +132,9 @@ jobs:
   publish:
     needs: release
     if: needs.release.outputs.ready == 'true'
+    permissions:
+      contents: read
+      id-token: write
     uses: ./.github/workflows/publish.yml
     with:
       tag: ${{ needs.release.outputs.tag }}

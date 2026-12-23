@@ -48,6 +48,7 @@ nsis:
   allowToChangeInstallationDirectory: true
 
 linux:
+  maintainer: "ShuaixinHuang <197200901+ShuaixinHuang@users.noreply.github.com>"
   icon: build/icon.png
   category: Development
   executableName: deepseek-harness-desktop

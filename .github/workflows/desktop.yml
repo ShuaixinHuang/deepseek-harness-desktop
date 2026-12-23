@@ -1,6 +1,8 @@
 name: Desktop
 
 on:
+  # Main pushes call this workflow from release.yml so publication waits for all platforms.
+  workflow_call:
   pull_request:
     branches: [dev, main]
     paths:
@@ -10,7 +12,7 @@ on:
       - "pnpm-workspace.yaml"
       - ".github/workflows/desktop.yml"
   push:
-    branches: [dev, main]
+    branches: [dev]
     tags:
       - "desktop-v*"
     paths:
@@ -31,6 +33,15 @@ on:
           - macos
           - windows
           - linux
+      macos_runner:
+        description: Hosted Mac for both architectures
+        required: false
+        type: choice
+        default: macos-15-intel
+        options:
+          - macos-15-intel
+          - macos-15
+          - macos-26
       release:
         description: Create a draft release after building all platforms
         required: false
@@ -51,7 +62,8 @@ jobs:
       matrix:
         include:
           - platform: macos
-            os: macos-latest
+            # Use a different host pool from macos-latest. Restrict dispatch to hosted labels.
+            os: ${{ inputs.macos_runner == 'macos-15' && 'macos-15' || inputs.macos_runner == 'macos-26' && 'macos-26' || 'macos-15-intel' }}
             args: --mac --arm64 --x64
             name: macos
           - platform: windows
@@ -181,6 +193,21 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: pnpm --dir apps/desktop exec electron-builder ${{ matrix.args }} --publish never --config.mac.notarize=false
+
+      - name: Verify both macOS architectures
+        if: steps.mode.outputs.skip != 'true' && matrix.platform == 'macos'
+        shell: bash
+        run: |
+          version="$(node -p "require('./apps/desktop/package.json').version")"
+          for arch in arm64 x64; do
+            for ext in dmg zip; do
+              file="apps/desktop/release/DeepSeek-Harness-Desktop_${version}_${arch}.${ext}"
+              if [[ ! -s "$file" ]]; then
+                echo "::error::Missing or empty macOS artifact: $file"
+                exit 1
+              fi
+            done
+          done
 
       - name: Build Windows or Linux artifacts
         if: steps.mode.outputs.skip != 'true' && matrix.platform != 'macos'

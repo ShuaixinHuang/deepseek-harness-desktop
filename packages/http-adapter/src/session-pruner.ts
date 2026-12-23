@@ -1,5 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { renameSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  fchmodSync,
+  openSync,
+  renameSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 import type { SessionManager } from "@earendil-works/pi-coding-agent";
 
@@ -33,7 +41,23 @@ export function pruneSessionFile(manager: SessionManager): boolean {
     path.dirname(sessionFile),
     `.${path.basename(sessionFile)}.${randomUUID()}.tmp`,
   );
-  writeFileSync(tempFile, `${lines.join("\n")}\n`);
-  renameSync(tempFile, sessionFile);
+  const permissions = statSync(sessionFile).mode & 0o777;
+  const fd = openSync(tempFile, "wx", 0o600);
+  try {
+    try {
+      writeFileSync(fd, `${lines.join("\n")}\n`);
+      if (process.platform !== "win32") fchmodSync(fd, permissions);
+    } finally {
+      closeSync(fd);
+    }
+    renameSync(tempFile, sessionFile);
+  } catch (error) {
+    try {
+      unlinkSync(tempFile);
+    } catch {
+      // Preserve the original write or rename error.
+    }
+    throw error;
+  }
   return true;
 }

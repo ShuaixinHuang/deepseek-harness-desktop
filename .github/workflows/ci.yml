@@ -1,10 +1,16 @@
 name: CI
 
 on:
+  workflow_call:
+    outputs:
+      desktop:
+        description: Desktop compatibility builds are needed
+        value: ${{ jobs.check.outputs.desktop }}
+      release:
+        description: Both public packages changed version in this push
+        value: ${{ jobs.check.outputs.release }}
   push:
-    branches:
-      - dev
-      - main
+    branches: [dev]
   pull_request:
     branches:
       - dev
@@ -20,6 +26,9 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
+    outputs:
+      desktop: ${{ steps.plan.outputs.desktop }}
+      release: ${{ steps.plan.outputs.release }}
     env:
       DEEPSEEK_HARNESS_DESKTOP_SANDBOX_IMAGE: node:24-bookworm-slim
     steps:
@@ -45,52 +54,25 @@ jobs:
         with:
           go-version: '1.25.x'
 
-      - name: Validate release version
-        if: github.event_name == 'pull_request' && github.base_ref == 'main'
+      - name: Test release decisions
+        run: node --test .github/scripts/release-plan.checks.mjs
+
+      - name: Validate release scope and versions
+        id: plan
+        if: github.base_ref == 'main' || github.ref == 'refs/heads/main'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: node .github/scripts/release-plan.mjs
+
+      - name: Check npm version availability
+        if: github.event_name == 'pull_request' && steps.plan.outputs.release == 'true'
         shell: bash
         run: |
-          git fetch origin "$GITHUB_BASE_REF"
-          base_package="$RUNNER_TEMP/base-package.json"
           npm_error="$RUNNER_TEMP/npm-view-error.log"
-          git show "origin/$GITHUB_BASE_REF:package.json" > "$base_package"
-          base_version="$(node -e "const fs=require('fs'); console.log(JSON.parse(fs.readFileSync(process.argv[1], 'utf8')).version)" "$base_package")"
           package_name="$(node -p "require('./package.json').name")"
           package_version="$(node -p "require('./package.json').version")"
           core_package_name="$(node -p "require('./packages/core/package.json').name")"
           core_package_version="$(node -p "require('./packages/core/package.json').version")"
-          if [ "$core_package_version" != "$package_version" ]; then
-            echo "::error::$core_package_name@$core_package_version must match $package_name@$package_version."
-            exit 1
-          fi
-          if [ "$package_version" = "$base_version" ]; then
-            release_source_changes="$(git diff --name-only "origin/$GITHUB_BASE_REF...HEAD" | grep -Ev '^(\.github/|docs/|apps/desktop/|README(\.zh-CN)?\.md$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$)' || true)"
-            root_manifest_changes="$(node -e '
-              const fs = require("node:fs");
-              const normalize = (filename) => {
-                const manifest = JSON.parse(fs.readFileSync(filename, "utf8"));
-                for (const name of Object.keys(manifest.scripts ?? {})) {
-                  if (name.startsWith("desktop:")) delete manifest.scripts[name];
-                }
-                if (manifest.scripts?.test === "vitest run --exclude=apps/desktop/**") {
-                  manifest.scripts.test = "vitest run";
-                }
-                return JSON.stringify(manifest);
-              };
-              if (normalize(process.argv[1]) !== normalize(process.argv[2])) {
-                process.stdout.write("package.json");
-              }
-            ' "$base_package" package.json)"
-            if [ -n "$root_manifest_changes" ]; then
-              release_source_changes="$(printf '%s\n%s\n' "$release_source_changes" "$root_manifest_changes" | sed '/^$/d')"
-            fi
-            if [ -n "$release_source_changes" ]; then
-              echo "::error::Bump package.json version before merging a release to main."
-              printf '%s\n' "$release_source_changes"
-              exit 1
-            fi
-            echo "Workflow, documentation, or Desktop-only change; keeping $package_name@$package_version."
-            exit 0
-          fi
           if published_version="$(npm view "$package_name@$package_version" version 2>"$npm_error")"; then
             echo "::error::$package_name@$published_version is already published."
             exit 1
