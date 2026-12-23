@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { needsRelease } from "./release-plan.mjs";
+import { needsDesktop, needsRelease } from "./release-plan.mjs";
 
 const before = [{ version: "0.3.6", scripts: { test: "vitest run" } }, { version: "0.3.6" }];
 const repository = { type: "git", url: "git+https://github.com/ShuaixinHuang/deepseek-harness-desktop.git" };
@@ -32,4 +32,13 @@ test("only synchronized versions with matching repository metadata can release",
   assert.equal(plan([adapter, "src/cli.ts"], next), true);
   assert.equal(needsRelease(next, next, [adapter], true), false);
   assert.throws(() => plan([], [next[0], { ...next[1], repository: undefined }]), /repository URLs/);
+});
+
+test("only a release or Desktop inputs need the cross-platform builds", () => {
+  assert.equal(needsDesktop([adapter, "docs/RELEASING.md"], false), false);
+  assert.equal(needsDesktop(["package.json"], true), true);
+  for (const file of ["apps/desktop/package.json", "packages/core/package.json",
+    "pnpm-lock.yaml", "pnpm-workspace.yaml", ".github/workflows/desktop.yml"]) {
+    assert.equal(needsDesktop([file], false), true);
+  }
 });

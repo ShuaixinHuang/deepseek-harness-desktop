@@ -45,6 +45,13 @@ export function needsRelease(before, after, paths, privateAdapter) {
   return false;
 }
 
+// Mirror desktop.yml path filters on main. A public release always builds all three platforms.
+export function needsDesktop(paths, release) {
+  return release || paths.some(file =>
+    file.startsWith("apps/desktop/") || file.startsWith("packages/core/") ||
+    ["pnpm-lock.yaml", "pnpm-workspace.yaml", ".github/workflows/desktop.yml"].includes(file));
+}
+
 function main() {
   const base = process.env.BASE_SHA;
   if (!/^[a-f0-9]{40}$/.test(base) || /^0+$/.test(base)) throw new Error("Missing comparison commit.");
@@ -57,7 +64,7 @@ function main() {
   const adapter = JSON.parse(readFileSync("packages/http-adapter/package.json", "utf8"));
   const release = needsRelease(before, after, paths, adapter.private === true);
   console.log("CLI/Core " + after[0].version + (release ? " selected for release" : " unchanged, skipping publication"));
-  appendFileSync(process.env.GITHUB_OUTPUT, "release=" + release + "\n");
+  appendFileSync(process.env.GITHUB_OUTPUT, "release=" + release + "\ndesktop=" + needsDesktop(paths, release) + "\n");
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) main();

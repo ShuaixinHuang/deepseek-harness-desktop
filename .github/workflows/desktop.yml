@@ -1,6 +1,8 @@
 name: Desktop
 
 on:
+  # Main pushes call this workflow from release.yml so publication waits for all platforms.
+  workflow_call:
   pull_request:
     branches: [dev, main]
     paths:
@@ -10,7 +12,7 @@ on:
       - "pnpm-workspace.yaml"
       - ".github/workflows/desktop.yml"
   push:
-    branches: [dev, main]
+    branches: [dev]
     tags:
       - "desktop-v*"
     paths:

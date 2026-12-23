@@ -3,6 +3,9 @@ name: CI
 on:
   workflow_call:
     outputs:
+      desktop:
+        description: Desktop compatibility builds are needed
+        value: ${{ jobs.check.outputs.desktop }}
       release:
         description: Both public packages changed version in this push
         value: ${{ jobs.check.outputs.release }}
@@ -24,6 +27,7 @@ jobs:
   check:
     runs-on: ubuntu-latest
     outputs:
+      desktop: ${{ steps.plan.outputs.desktop }}
       release: ${{ steps.plan.outputs.release }}
     env:
       DEEPSEEK_HARNESS_DESKTOP_SANDBOX_IMAGE: node:24-bookworm-slim

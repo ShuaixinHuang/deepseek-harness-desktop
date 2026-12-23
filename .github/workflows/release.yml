@@ -15,9 +15,18 @@ jobs:
   ci:
     uses: ./.github/workflows/ci.yml
 
-  release:
+  desktop:
     needs: ci
-    if: needs.ci.outputs.release == 'true'
+    if: needs.ci.outputs.desktop == 'true'
+    # desktop.yml declares a write-capable draft job for tags and manual releases.
+    # A main push only runs the read-only builds. No signing secrets are passed.
+    permissions:
+      contents: write
+    uses: ./.github/workflows/desktop.yml
+
+  release:
+    needs: [ci, desktop]
+    if: needs.ci.outputs.release == 'true' && needs.desktop.result == 'success'
     permissions:
       contents: write
     runs-on: ubuntu-latest
@@ -32,7 +41,7 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 0
 
-      - name: Confirm this is still the latest main commit
+      - name: Check main and allow safe retries of the original release
         id: source
         shell: bash
         env:
@@ -41,9 +50,19 @@ jobs:
           git fetch origin main
           main_sha="$(git rev-parse origin/main)"
           if [ "$main_sha" != "$RELEASE_SHA" ]; then
-            echo "stale=true" >> "$GITHUB_OUTPUT"
-            echo "Skipping stale main commit $RELEASE_SHA; current main is $main_sha."
-            exit 0
+            # A later docs or private-only push cannot itself start a release.
+            # Only a re-run of the original version bump may recover it.
+            if [[ "$GITHUB_RUN_ATTEMPT" -gt 1 ]] &&
+               git merge-base --is-ancestor "$RELEASE_SHA" "$main_sha" &&
+               git diff --quiet "$RELEASE_SHA" "$main_sha" -- . \
+                 ':(exclude)docs/**' ':(exclude)README.md' ':(exclude)README.zh-CN.md' \
+                 ':(exclude)apps/desktop/**' ':(exclude)packages/http-adapter/**'; then
+              echo "Retrying $RELEASE_SHA with unchanged runtime and workflow files."
+            else
+              echo "stale=true" >> "$GITHUB_OUTPUT"
+              echo "Skipping stale main commit $RELEASE_SHA; current main is $main_sha."
+              exit 0
+            fi
           fi
           echo "stale=false" >> "$GITHUB_OUTPUT"
 

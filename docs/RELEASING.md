@@ -21,10 +21,13 @@ DeepSeek-Harness-Desktop uses two long-lived branches:
    versions against npm. Public runtime changes require a version bump. Changes confined to
    the private HTTP adapter, Desktop, documentation or workflows can keep the existing versions.
 4. On a push to `main`, `release.yml` calls the same `ci.yml` checks. It compares both
-   manifests with the commit before the entire push. Only a version change that passes CI can
-   create a `vX.Y.Z` tag and GitHub Release. Unchanged versions also skip npm retries.
-   Re-run the original release on the same commit to recover a partial publish while it
-   is still the head of `main`. A tag belonging to any other commit blocks publication.
+   manifests with the commit before the entire push. A version change requires successful CI
+   and all three Desktop compatibility builds before creating a `vX.Y.Z` tag and GitHub Release.
+   A cancelled build blocks publication. Unchanged versions skip release creation and npm retries.
+   To recover a skipped or partial release, re-run the original version-bump workflow.
+   If `main` advanced, the original commit must still be an ancestor and only documentation,
+   Desktop or private HTTP adapter files may differ. Changes to the workflows or either
+   public package block this retry. A tag belonging to another commit blocks publication.
 
 After creating the GitHub Release, `.github/workflows/release.yml` directly calls
 `.github/workflows/publish.yml`. The publishing workflow verifies that the tagged commit belongs to
