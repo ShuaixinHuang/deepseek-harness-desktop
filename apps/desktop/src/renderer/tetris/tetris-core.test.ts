@@ -238,3 +238,39 @@ describe("queue randomizer", () => {
     expect(Array.from(counts.values()).every((n) => n === 1)).toBe(true);
   });
 });
+
+describe("preview replenishment", () => {
+  it("refills the preview queue and preserves complete bags during play", () => {
+    let state = 17;
+    const random = Math.random;
+    Math.random = () => ((state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 2 ** 32);
+    try {
+      let game = createGame();
+      const types: TypeId[] = [game.active!.type];
+      for (let i = 0; i < 14; i++) {
+        for (let j = 0; j < 10; j++) game = actionMove(game, i % 2 === 0 ? -1 : 1);
+        game = actionHardDrop(game);
+        expect(game.over).toBe(false);
+        expect(game.queue.length).toBeGreaterThanOrEqual(3);
+        types.push(game.active!.type);
+      }
+      expect(new Set(types.slice(0, 7)).size).toBe(7);
+      expect(new Set(types.slice(7, 14)).size).toBe(7);
+    } finally { Math.random = random; }
+  });
+
+  it("replenishes the queue when the first hold consumes a piece", () => {
+    const original = createGame();
+    const game = { ...original, queue: original.queue.slice(0, 4) };
+    const held = actionHold(game);
+    expect(held.active!.type).toBe(game.queue[0]);
+    expect(held.hold).toBe(game.active!.type);
+    expect(held.queue.slice(0, 3)).toEqual(game.queue.slice(1));
+    expect(held.queue.length).toBe(10);
+    expect(new Set(held.queue.slice(3)).size).toBe(7);
+    expect(actionHold(held)).toBe(held);
+    const swap = actionHold({ ...held, canHold: true });
+    expect(swap.queue).toBe(held.queue);
+    expect(swap.active!.type).toBe(held.hold);
+  });
+});

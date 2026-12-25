@@ -196,7 +196,7 @@ export function getDropInterval(level: number): number {
 export const LINE_SCORES = [0, 100, 300, 500, 800];
 
 export function createGame(): Game {
-  let game: Game = {
+  const game: Game = {
     board: createEmptyBoard(),
     active: null,
     queue: refillQueue([]),
@@ -208,7 +208,6 @@ export function createGame(): Game {
     over: false,
     paused: false,
   };
-  game = ensureQueue(game);
   return spawnActive(game);
 }
 
@@ -218,6 +217,7 @@ function ensureQueue(game: Game): Game {
 }
 
 function spawnActive(game: Game): Game {
+  game = ensureQueue(game);
   const type = game.queue[0];
   const queue = game.queue.slice(1);
   const piece = spawnPiece(type, game.board);
@@ -284,6 +284,7 @@ export function actionHold(game: Game): Game {
   if (hold) {
     nextType = hold;
   } else {
+    queue = ensureQueue(game).queue;
     nextType = queue[0];
     queue = queue.slice(1);
   }
